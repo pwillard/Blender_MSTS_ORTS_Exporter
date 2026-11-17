@@ -2,6 +2,8 @@
 
 November 2, 2026
 
+Release 5.3.1 - PBR .s output now follows the TSRE/Shape Viewer layout: PBR prim states are named `<material>_Pbr` (e.g. `Body_Pbr`), `tex_idxs` always has three entries (base, ORM, normal; `-1` when missing), `shader_names` lists the classic shaders first and then `PbrTexDiff`, `BlendAPbrTexDiff`, and the PBR prim state z bias is written as `0`. Shapes with PBR materials also get a `<shape>.sd` file with one `ESD_TSREMaterial ( texture r g b a metalness roughness normal occlusion clearcoat clearcoatRoughness transmission )` line per material inside the shape block; an existing .sd keeps all its other lines. Classic output is unchanged.
+
 Release 5.3.0 - PBR materials (Open Rails only): a new Shading setting in the MSTS Materials panel. PBR materials export the PbrTexDiff / BlendAPbrTexDiff shaders with base color, ORM and normal textures, and write their factors to `<shape>.s.tsre.json`. MSTS cannot display PBR materials; Classic stays the default and its output is unchanged. MSTS material settings are now read from the original Blender material, so changes made from scripts are no longer missed.
 
 October 15, 2026

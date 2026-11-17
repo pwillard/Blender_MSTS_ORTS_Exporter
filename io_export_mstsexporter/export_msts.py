@@ -1,6 +1,6 @@
 bl_info = {     "name": "Export OpenRails/MSTS Shape File(.s)",
                 "author": "Wayne Campbell/Pete Willard",
-                "version": (5, 3, 0),
+                "version": (5, 3, 1),
                 "blender": (3, 8, 0),
                 "location": "File > Export > OpenRails/MSTS (.s)",
                 "description": "Export file to OpenRails/MSTS .S format",
@@ -31,6 +31,7 @@ For complete documentation, and CONTACT info see the Instructions included in th
 
 
 REVISION HISTORY
+2026-11-02      Released V5.3.1  - pkw - PBR output matches GOKU's TSRE excerpt: <material>_Pbr prim states, tex_idxs always 3, PBR shaders after classic, z bias 0, ESD_TSREMaterial lines in <shape>.sd
 2026-11-02      Released V5.3.0  - pkw - PBR materials ( Open Rails only ): PbrTexDiff/BlendAPbrTexDiff, base/ORM/normal textures, .s.tsre.json factors sidecar
 2026-10-15      Released V5.2.6  - pkw - Export info schema 2: WHEELS/BOGIE running gear, COUPLER_F/R marker empties, warnings
 2026-09-18      Released V5.2.5  - pkw - Added OpenRails/MSTS export info sidecar reports
@@ -148,6 +149,7 @@ UseDDS = False
 CopyTextures = False
 WriteExportInfo = True
 ExportPbrMaterials = {}   # PBR ( Open Rails only ) materials in the current export: { name: ( hasOrm, hasNormal ) }
+ExportSdWarnings = []     # .SD ESD_TSREMaterial notes from the current export
 
 BlenderVersion = bpy.app.version    # returns tuple of (major, minor, subversion)
 
@@ -939,6 +941,18 @@ def iShaderAdd( shaderName ):
 
 
 #####################################
+# PBR shapes: classic shaders first, then PbrTexDiff, BlendAPbrTexDiff ( see PbrShaderOrder )
+def OrderPbrShaders():
+
+    ordered, remap = PbrShaderOrder( ExportShape.Shaders )
+    if ordered == ExportShape.Shaders:
+        return
+    ExportShape.Shaders = ordered
+    for eachPrimState in ExportShape.PrimStates:
+        eachPrimState.iShader = remap[eachPrimState.iShader]
+
+
+#####################################
 def iFilterAdd( filterName ):
 
     if filterName in ExportShape.Filters:
@@ -1136,10 +1150,16 @@ def BaseColorImageFrom( material ):
 # PBR materials ( Open Rails only )
 #
 # An S file PBR primitive state uses the shader PbrTexDiff ( opaque or alpha
-# tested ) or BlendAPbrTexDiff ( alpha blended ) and tex_idxs with up to three
+# tested ) or BlendAPbrTexDiff ( alpha blended ) and tex_idxs with always three
 # entries: base color, ORM ( occlusion red, roughness green, metallic blue,
-# as in glTF ), normal. A missing texture is -1; trailing missing ones are left
-# off. The factors have no place in the S file, so they go in the sidecar
+# as in glTF ), normal. A missing texture is -1. The layout follows GOKU's
+# TSRE/Shape Viewer excerpt:
+#     shader_names ( 3  TexDiff  PbrTexDiff  BlendAPbrTexDiff )
+#     prim_state Body_Pbr ( 00000000 1
+#         tex_idxs ( 3 0 1 2 ) 0 0 0 0 1 )
+# so PBR prim states are named <material>_Pbr, classic shaders come first in
+# shader_names followed by PbrTexDiff and BlendAPbrTexDiff, and the z bias is
+# written as 0. The factors have no place in the S file, so they go in the sidecar
 # <shape>.s.tsre.json, keyed by prim_state name, or by index when the name is
 # not unique. MSTS and Open Rails never read the sidecar.
 #
@@ -1161,13 +1181,34 @@ def PbrShaderName( transparency ):
 
 
 #####################################
-# iTextures for a PBR prim state: base, ORM, normal; None or -1 = missing
+# iTextures for a PBR prim state: always base, ORM, normal; None or -1 = missing
 def PbrTexIdxs( iBase, iOrm, iNormal ):
 
-    iTextures = [ -1 if i == None else i for i in ( iBase, iOrm, iNormal ) ]
-    while len( iTextures ) > 1 and iTextures[-1] == -1:
-        iTextures.pop()
-    return iTextures
+    return [ -1 if i == None else i for i in ( iBase, iOrm, iNormal ) ]
+
+
+#####################################
+# PBR prim state name: <material>_Pbr ( Body or Body_PBR -> Body_Pbr )
+def PbrPrimStateLabel( materialName ):
+
+    name = materialName.replace( '.', '_' ).replace( ' ', '_' )
+    if name.lower().endswith( '_pbr' ):
+        name = name[:-4]
+    if name == '':
+        name = 'Material'
+    return name + '_Pbr'
+
+
+#####################################
+# shader_names order with PBR shaders: classic shaders first ( in their order ),
+# then PbrTexDiff, then BlendAPbrTexDiff. Returns ( new names, old index -> new index );
+# a shape without PBR shaders keeps its order.
+def PbrShaderOrder( shaders ):
+
+    pbrOrder = [ 'PbrTexDiff', 'BlendAPbrTexDiff' ]
+    ordered = [ s for s in shaders if s not in pbrOrder ] + [ s for s in pbrOrder if s in shaders ]
+    remap = [ ordered.index( s ) for s in shaders ]
+    return ordered, remap
 
 
 #####################################
@@ -1194,6 +1235,109 @@ def BuildPbrSidecar( primStates ):
 def PbrSidecarPath( MSTSFilePath ):
 
     return MSTSFilePath + PbrSidecarSuffix
+
+
+#####################################
+# .SD file PBR factors ( GOKU's TSRE draft ), one line per material in the shape ( ... ) block:
+#   ESD_TSREMaterial ( texture r g b a metalness roughness normal occlusion clearcoat clearcoatRoughness transmission )
+# texture = the base color texture file name as referenced in the S file. Values are positional;
+# a line is written only for a material that differs from the defaults, and stops after the last
+# value that differs. Metalness / roughness default to 1 1 with an ORM texture ( multipliers ),
+# else 0 0.5 ( the values themselves ). Open Rails skips the unknown token.
+
+TsreMaterialToken = 'ESD_TSREMaterial'
+
+
+#####################################
+def SdPath( MSTSFilePath ):
+
+    return os.path.splitext( MSTSFilePath )[0] + '.sd'
+
+
+#####################################
+# positional ESD_TSREMaterial values for one PBR material; [] when everything is default
+def TsreMaterialValues( factors, hasOrm ):
+
+    base = factors.get( "base_color_factor", [ 1.0, 1.0, 1.0, 1.0 ] )
+    values = list( base[0:4] ) + [
+        factors.get( "metallic_factor", 1.0 if hasOrm else 0.0 ),
+        factors.get( "roughness_factor", 1.0 if hasOrm else 0.5 ),
+        factors.get( "normal_scale", 1.0 ),
+        factors.get( "occlusion_strength", 1.0 ),
+        factors.get( "clearcoat_factor", 0.0 ),
+        factors.get( "clearcoat_roughness_factor", 0.0 ),
+        factors.get( "transmission_factor", 0.0 ) ]
+    defaults = [ 1.0, 1.0, 1.0, 1.0, 1.0 if hasOrm else 0.0, 1.0 if hasOrm else 0.5, 1.0, 1.0, 0.0, 0.0, 0.0 ]
+    last = -1
+    for i in range( len( values ) ):
+        if abs( float( values[i] ) - defaults[i] ) > 1e-6:
+            last = i
+    return [ float( v ) for v in values[0:last + 1] ]
+
+
+#####################################
+def TsreMaterialLine( textureName, values ):
+
+    if re.search( r'\s', textureName ):
+        textureName = '"' + textureName + '"'
+    return TsreMaterialToken + ' ( ' + ' '.join( [ textureName ] + [ '{0:.6g}'.format( v ) for v in values ] ) + ' )'
+
+
+#####################################
+# entries = list of ( base texture name, factors, hasOrm ) for the PBR prim states, in prim state order.
+# The .SD keys materials by texture, so the first prim state using a texture wins.
+# Returns ( lines, warnings ).
+def BuildTsreMaterialLines( entries ):
+
+    lines = []
+    warnings = []
+    seen = {}
+    for textureName, factors, hasOrm in entries:
+        values = TsreMaterialValues( factors, hasOrm )
+        if textureName in seen:
+            if seen[textureName] != values:
+                warnings.append( "PBR materials using texture " + textureName + " have different factors; " +
+                                 "the .sd file keeps only the first ( " + TsreMaterialToken + " is keyed by texture )" )
+            continue
+        seen[textureName] = values
+        if len( values ) > 0:
+            lines.append( TsreMaterialLine( textureName, values ) )
+    return lines, warnings
+
+
+#####################################
+# new .SD text with the ESD_TSREMaterial lines replaced, everything else kept.
+# existing = current .SD text or None; returns None when the file should not be written
+# ( no existing file and no PBR, or nothing changed ).
+def MergeSdText( existing, shapeFileName, lines, usesPbr ):
+
+    if existing == None:
+        if not usesPbr:
+            return None
+        text = 'SIMISA@@@@@@@@@@JINX0t1t______\r\n\r\nshape ( ' + shapeFileName + '\r\n' \
+               + '\tESD_Detail_Level ( 0 )\r\n' \
+               + '\tESD_Alternative_Texture ( 0 )\r\n'
+        for eachLine in lines:
+            text += '\t' + eachLine + '\r\n'
+        return text + ')\r\n'
+
+    newline = '\r\n' if '\r\n' in existing else '\n'
+    indentMatch = re.search( r'^([ \t]+)ESD_', existing, re.M )
+    indent = indentMatch.group( 1 ) if indentMatch else '\t'
+    text = re.sub( r'^[ \t]*' + TsreMaterialToken + r'\b[^\r\n]*(\r?\n)?', '', existing, flags = re.M )
+    if len( lines ) > 0:
+        close = text.rfind( ')' )
+        if close < 0:
+            return None
+        lineStart = text.rfind( '\n', 0, close ) + 1
+        block = ''.join( indent + eachLine + newline for eachLine in lines )
+        if text[lineStart:close].strip() == '':
+            text = text[:lineStart] + block + text[lineStart:]
+        else:
+            text = text[:close] + newline + block + text[close:]
+    if text == existing:
+        return None
+    return text
 
 
 #####################################
@@ -1301,10 +1445,13 @@ def PbrFactorsFrom( material, hasOrm ):
     factors = {
         "base_color_factor": [ 1.0, 1.0, 1.0, 1.0 ],
         "metallic_factor": 1.0 if hasOrm else 0.0,
-        "roughness_factor": 1.0,
+        "roughness_factor": 1.0 if hasOrm else 0.5,
         "normal_scale": 1.0,
         "occlusion_strength": 1.0,
         "emissive_factor": [ 0.0, 0.0, 0.0 ],
+        "clearcoat_factor": 0.0,
+        "clearcoat_roughness_factor": 0.0,
+        "transmission_factor": 0.0,
     }
 
     bsdf = PrincipledBsdfFrom( material )
@@ -1350,6 +1497,17 @@ def PbrFactorsFrom( material, hasOrm ):
         if emissionStrength != None and not emissionStrength.is_linked:
             strength = emissionStrength.default_value
         factors["emissive_factor"] = [ rounded( c * strength ) for c in emission.default_value[0:3] ]
+
+    # clearcoat ( Blender 4+: Coat, older: Clearcoat ); its roughness only matters with a coat
+    coat = socket( [ 'Coat Weight', 'Clearcoat' ] )
+    coatRoughness = socket( [ 'Coat Roughness', 'Clearcoat Roughness' ] )
+    if coat != None and not coat.is_linked and coat.default_value > 0.0:
+        factors["clearcoat_factor"] = rounded( coat.default_value )
+        if coatRoughness != None and not coatRoughness.is_linked:
+            factors["clearcoat_roughness_factor"] = rounded( coatRoughness.default_value )
+    transmission = socket( [ 'Transmission Weight', 'Transmission' ] )
+    if transmission != None and not transmission.is_linked:
+        factors["transmission_factor"] = rounded( transmission.default_value )
 
     return factors
 
@@ -1891,6 +2049,59 @@ def WritePbrSidecar( MSTSFilePath ):
     for eachWarning in PbrExportWarnings( ExportPbrMaterials, UseDDS ):
         print( "    NOTE:", eachWarning )
 
+    WritePbrSd( MSTSFilePath )
+
+
+#####################################
+# <shape>.sd with one ESD_TSREMaterial line per PBR material ( TSRE ). Made only when the shape
+# uses PBR; an existing .sd keeps everything except its ESD_TSREMaterial lines, which are replaced
+# ( or removed when the shape no longer uses PBR ).
+def WritePbrSd( MSTSFilePath ):
+
+    global ExportSdWarnings
+
+    sdPath = SdPath( MSTSFilePath )
+    usesPbr = len( ExportPbrMaterials ) > 0
+    entries = []
+    for eachPrimState in ExportShape.PrimStates:
+        if eachPrimState.PbrFactors == None or len( eachPrimState.iTextures ) == 0 or eachPrimState.iTextures[0] < 0:
+            continue
+        textureName = ExportShape.Images[ ExportShape.Textures[ eachPrimState.iTextures[0] ].iImage ]
+        hasOrm = len( eachPrimState.iTextures ) > 1 and eachPrimState.iTextures[1] >= 0
+        entries.append( ( textureName, eachPrimState.PbrFactors, hasOrm ) )
+    lines, warnings = BuildTsreMaterialLines( entries )
+    ExportSdWarnings = ExportSdWarnings + warnings
+    for eachWarning in warnings:
+        print( "    NOTE:", eachWarning )
+
+    existing = None
+    encoding = 'utf-16'
+    if os.path.isfile( sdPath ):
+        with open( sdPath, 'rb' ) as sdFile:
+            raw = sdFile.read()
+        if raw[:2] in ( b'\xff\xfe', b'\xfe\xff' ):
+            existing = raw.decode( 'utf-16' )
+        else:
+            encoding = 'latin-1'
+            existing = raw.decode( 'latin-1' )
+        if not re.search( r'\bshape\s*\(', existing, re.I ):
+            if usesPbr:
+                ExportSdWarnings.append( sdPath + " is not a text shape ( ... ) file; PBR factors not written to it" )
+                print( "    NOTE:", ExportSdWarnings[-1] )
+            return
+
+    text = MergeSdText( existing, os.path.basename( MSTSFilePath ), lines, usesPbr )
+    if text == None:
+        if usesPbr:
+            print( "   ", sdPath, "( unchanged,", len( lines ), TsreMaterialToken, "lines )" )
+        return
+    with open( sdPath, 'w', encoding = encoding, newline = '' ) as sdFile:
+        sdFile.write( text )
+    if usesPbr:
+        print( "   ", sdPath, "(", len( lines ), TsreMaterialToken, "lines )" )
+    else:
+        print( "    removed", TsreMaterialToken, "lines from", sdPath, "( no PBR materials )" )
+
 
 #####################################
 def WriteExportInfoFiles( MSTSFilePath, volumeSphere ):
@@ -1907,7 +2118,7 @@ def WriteExportInfoFiles( MSTSFilePath, volumeSphere ):
     runningGear = runningGearInfo["running_gear"]
     couplers = runningGearInfo["couplers"]
     # running gear notes plus Open Rails only material notes ( printed by WritePbrSidecar )
-    exportWarnings = runningGearInfo["warnings"] + PbrExportWarnings( ExportPbrMaterials, UseDDS )
+    exportWarnings = runningGearInfo["warnings"] + PbrExportWarnings( ExportPbrMaterials, UseDDS ) + ExportSdWarnings
 
     exportInfo = {
         "schema": "msts_orts_export_info",
@@ -2011,7 +2222,7 @@ def WriteExportInfoFiles( MSTSFilePath, volumeSphere ):
 
 
 #####################################
-def iPrimStateAdd( iVertexState, zBias, iShader, alphaTestMode, iLightConfig, iTextures, pbrFactors = None ):
+def iPrimStateAdd( iVertexState, zBias, iShader, alphaTestMode, iLightConfig, iTextures, pbrFactors = None, pbrLabel = None ):
 
     global ExportShape
 
@@ -2024,7 +2235,8 @@ def iPrimStateAdd( iVertexState, zBias, iShader, alphaTestMode, iLightConfig, iT
           and eachPrimState.AlphaTestMode == alphaTestMode \
           and eachPrimState.iLightConfig == iLightConfig \
           and MatchList( eachPrimState.iTextures, iTextures ) \
-          and eachPrimState.PbrFactors == pbrFactors:
+          and eachPrimState.PbrFactors == pbrFactors \
+          and ( pbrLabel == None or eachPrimState.Label == pbrLabel ):
                 return i
 
     # we didn't find it so add it
@@ -2036,6 +2248,8 @@ def iPrimStateAdd( iVertexState, zBias, iShader, alphaTestMode, iLightConfig, iT
         texture = ExportShape.Textures[iTextures[0]]
         imagename = ExportShape.Images[texture.iImage]
         newPrimState.Label = newPrimState.Label + '_' + os.path.splitext( imagename)[0]
+    if pbrLabel != None:
+        newPrimState.Label = pbrLabel
     for iTexture in iTextures:
         newPrimState.iTextures.append(iTexture)
     newPrimState.zBias = zBias
@@ -2636,7 +2850,9 @@ def GetMSTSMaterialDetails( distanceLevel, mesh, blMaterial, normalOverride, nor
 
     # PBR ( Open Rails only ): base color, ORM and normal textures, factors go to the sidecar
     pbrFactors = None
+    pbrLabel = None
     if getattr( blMaterial.msts, 'Shading', 'CLASSIC' ) == 'PBR':
+        pbrLabel = PbrPrimStateLabel( blMaterial.name )
         mstsMaterial.iShader = iShaderAdd( PbrShaderName( blMaterial.msts.Transparency ) )
         ormName, ormSourcePath = OrmImageDetailsFrom( blMaterial )
         normalName, normalSourcePath = NormalImageDetailsFrom( blMaterial )
@@ -2666,7 +2882,7 @@ def GetMSTSMaterialDetails( distanceLevel, mesh, blMaterial, normalOverride, nor
     mstsMaterial.iLightConfig = iLightConfigAdd( mstsMaterial.uvops )
     mstsMaterial.iVertexState = iVertexStateAdd( mstsMaterial.vertexFlags, iHierarchy, mstsMaterial.vertexLight, mstsMaterial.iLightConfig )
 
-    mstsMaterial.iPrimState = iPrimStateAdd( mstsMaterial.iVertexState, mstsMaterial.zBias, mstsMaterial.iShader, mstsMaterial.alphaTestMode, mstsMaterial.iLightConfig, mstsMaterial.iTextures, pbrFactors )
+    mstsMaterial.iPrimState = iPrimStateAdd( mstsMaterial.iVertexState, mstsMaterial.zBias, mstsMaterial.iShader, mstsMaterial.alphaTestMode, mstsMaterial.iLightConfig, mstsMaterial.iTextures, pbrFactors, pbrLabel )
     mstsMaterial.iPrimitive = iPrimitiveAdd( subObject, mstsMaterial.iPrimState )
 
 
@@ -3134,6 +3350,8 @@ def ExportShapeFile( collectionName, MSTSFilePath ):
 
     global ExportPbrMaterials
     ExportPbrMaterials = {}
+    global ExportSdWarnings
+    ExportSdWarnings = []
 
     # For now, support a single LOD control
     lodControl = LodControl( ExportShape )
@@ -3210,6 +3428,7 @@ def ExportShapeFile( collectionName, MSTSFilePath ):
     print ( " To ",len( ExportShape.Points ) )
     CompactPrimitives()
     CompactSubObjects()
+    OrderPbrShaders()
 
     ExportShape.Write( MSTSFilePath )
     CopyReferencedTextures( MSTSFilePath )
@@ -3427,7 +3646,10 @@ class PrimState:
         stf.Write( '            tex_idxs ( {0}'.format(len(self.iTextures)) )
         for eachiTexture in self.iTextures:
             stf.Write( ' {0}'.format( eachiTexture ) )
-        stf.WriteLine(' ) {0} {1} {2} {3} {4}'.format( self.ZBias,self.iVertexState, self.AlphaTestMode, self.iLightConfig, self.ZBufMode ) )
+        zBias = self.ZBias
+        if self.PbrFactors != None:
+            zBias = '{0:g}'.format( self.ZBias )   # PBR prim states follow the TSRE excerpt: 0, not 0.0
+        stf.WriteLine(' ) {0} {1} {2} {3} {4}'.format( zBias,self.iVertexState, self.AlphaTestMode, self.iLightConfig, self.ZBufMode ) )
         stf.WriteLine( '        )' )
 
 

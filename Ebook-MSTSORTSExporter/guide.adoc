@@ -13,7 +13,7 @@ The current add-on ZIP from the GitHub Releases page can be installed directly f
 
 * Choose the down-arrow in the upper right for the "Install from File" option
 
-* Select the Exporter Add-On ZIP file, for example `MSTS_ORTS_Exporter_AddOn_v5.3.0.zip`.
+* Select the Exporter Add-On ZIP file, for example `MSTS_ORTS_Exporter_AddOn_v5.3.1.zip`.
 
 * Enable OpenRails/MSTS Shape Exporter ( Enable the CHECK mark, if not selected) .
 
@@ -455,7 +455,41 @@ PBR (physically based rendering) materials look more like real metal, paint and 
 What the exporter writes:
 
 * The shader `PbrTexDiff` (Solid Opaque and Transparency On/Off) or `BlendAPbrTexDiff` (Alpha Blended and Alpha Sorted).
-* Up to three textures per material: base color, ORM, normal.
+* Three textures per material, always in this order: base color, ORM, normal. A missing ORM or normal texture is written as `-1`, for example `tex_idxs ( 3 0 -1 -1 )`.
+* A prim state named after the material with `_Pbr` added, for example `Body_Pbr` for a material called `Body` (a name already ending in `_PBR` is not doubled).
+* The PBR shaders listed after the classic ones in `shader_names`, for example `TexDiff`, `PbrTexDiff`, `BlendAPbrTexDiff`.
+
+This follows the PBR S file layout proposed for TSRE and the Shape Viewer:
+
+----
+shader_names ( 3
+    named_shader ( TexDiff )
+    named_shader ( PbrTexDiff )
+    named_shader ( BlendAPbrTexDiff )
+)
+...
+prim_state Body_Pbr ( 00000000 1
+    tex_idxs ( 3 0 1 2 ) 0 0 0 0 1
+)
+----
+* A `<shape>.sd` file with one `ESD_TSREMaterial` line per PBR material, inside the `shape ( ... )` block, as TSRE reads it:
++
+----
+ESD_TSREMaterial ( texture r g b a metalness roughness normal occlusion clearcoat clearcoatRoughness transmission )
+----
++
+`texture` is the base color texture file name as written in the .s file (for example `coach_body.ace`). The numbers come from the Principled BSDF node: Base Color and Alpha (tint), Metallic, Roughness, the Normal Map node's Strength, Coat Weight and Coat Roughness, Transmission Weight. Occlusion is always 1. A material that uses the default values gets no line, and each line stops after the last value that is not a default. Example:
++
+----
+shape ( mycoach.s
+    ESD_Detail_Level ( 0 )
+    ESD_Alternative_Texture ( 0 )
+    ESD_TSREMaterial ( coach_body.ace 1 1 1 1 1 1 1 1 1 0.03 )
+    ESD_TSREMaterial ( coach_glass.ace 1 1 1 1 0 0.05 )
+)
+----
++
+The .sd file is made only when the shape has a PBR material. If the shape already has an .sd file, only its `ESD_TSREMaterial` lines are replaced; `ESD_Alternative_Texture`, bounding boxes and anything else you wrote by hand are kept. Exporting the shape again with only Classic materials removes the `ESD_TSREMaterial` lines and leaves the rest of the file alone. Open Rails ignores `ESD_TSREMaterial`. Because the line is keyed by texture, two PBR materials that share a base color texture but have different values cannot both be stored; the first one is kept and the export reports a warning.
 * A small `<shape>.s.tsre.json` file beside the .s file with the material numbers that the .s format has no room for: the base color, metallic, roughness, normal strength and emission values from the Principled BSDF node. Keep this file with the shape. Open Rails and MSTS ignore it; viewers that understand PBR read it, and without it they use default values.
 
 The export reports "Open Rails only" in the Blender status bar and in the export info warnings whenever a shape contains PBR materials. Changing all materials back to *Classic* and exporting again removes the PBR values from `<shape>.s.tsre.json` (and deletes the file if nothing else is in it).
