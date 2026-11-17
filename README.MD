@@ -1,5 +1,9 @@
 # README
 
+November 17, 2026
+
+Release 5.3.2 - Meshes whose UV map is not named `UVMap` (for example FBX or glTF imports) now export using their render UV map instead of stopping with "Missing UVMap"; a note names the UV map used. Fixed a latent crash in the reflection-map UV operation code. Output for meshes with a `UVMap` is unchanged.
+
 November 2, 2026
 
 Release 5.3.1 - PBR .s output now follows the TSRE/Shape Viewer layout: PBR prim states are named `<material>_Pbr` (e.g. `Body_Pbr`), `tex_idxs` always has three entries (base, ORM, normal; `-1` when missing), `shader_names` lists the classic shaders first and then `PbrTexDiff`, `BlendAPbrTexDiff`, and the PBR prim state z bias is written as `0`. Shapes with PBR materials also get a `<shape>.sd` file with one `ESD_TSREMaterial ( texture r g b a metalness roughness normal occlusion clearcoat clearcoatRoughness transmission )` line per material inside the shape block; an existing .sd keeps all its other lines. Classic output is unchanged.

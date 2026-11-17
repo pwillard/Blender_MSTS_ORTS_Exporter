@@ -1,6 +1,6 @@
 bl_info = {     "name": "Export OpenRails/MSTS Shape File(.s)",
                 "author": "Wayne Campbell/Pete Willard",
-                "version": (5, 3, 1),
+                "version": (5, 3, 2),
                 "blender": (3, 8, 0),
                 "location": "File > Export > OpenRails/MSTS (.s)",
                 "description": "Export file to OpenRails/MSTS .S format",
@@ -31,6 +31,7 @@ For complete documentation, and CONTACT info see the Instructions included in th
 
 
 REVISION HISTORY
+2026-11-17      Released V5.3.2  - pkw - Fixed reflection map UV op crash ( op -> eachop ); meshes without a 'UVMap' export their render UV map instead of failing
 2026-11-02      Released V5.3.1  - pkw - PBR output matches GOKU's TSRE excerpt: <material>_Pbr prim states, tex_idxs always 3, PBR shaders after classic, z bias 0, ESD_TSREMaterial lines in <shape>.sd
 2026-11-02      Released V5.3.0  - pkw - PBR materials ( Open Rails only ): PbrTexDiff/BlendAPbrTexDiff, base/ORM/normal textures, .s.tsre.json factors sidecar
 2026-10-15      Released V5.2.6  - pkw - Export info schema 2: WHEELS/BOGIE running gear, COUPLER_F/R marker empties, warnings
@@ -150,6 +151,7 @@ CopyTextures = False
 WriteExportInfo = True
 ExportPbrMaterials = {}   # PBR ( Open Rails only ) materials in the current export: { name: ( hasOrm, hasNormal ) }
 ExportSdWarnings = []     # .SD ESD_TSREMaterial notes from the current export
+ExportUVLayerNotes = set()  # objects exported with a UV map not named 'UVMap' ( noted once per export )
 
 BlenderVersion = bpy.app.version    # returns tuple of (major, minor, subversion)
 
@@ -1037,13 +1039,26 @@ def iLightConfigAdd( uvops ):    # it a list of   ( operation, textureAddressMod
         if eachop[0] == UVOpCopy:
             newUVOp = UVOpCopy()
             newUVOp.TextureAddressMode = eachop[1]
-        elif op[0] == UVOpReflectMapFull:
+        elif eachop[0] == UVOpReflectMapFull:
             newUVOp = UVOpReflectMapFull()
         else:
             raise Exception( "PROGRAM ERROR: UNDEFINED UV OPERATION" )
         newLightConfig.UVOps.append( newUVOp )
     ExportShape.LightConfigs.append( newLightConfig )
     return i
+
+#####################################
+# UV map used for export: 'UVMap' when present ( unchanged behavior ), else the
+# render UV map, else the first one; None when the mesh has no UV maps
+def ChooseUVLayerName( layerNames, activeRenderName ):
+
+    if 'UVMap' in layerNames:
+        return 'UVMap'
+    if activeRenderName in layerNames:
+        return activeRenderName
+    if len( layerNames ) > 0:
+        return layerNames[0]
+    return None
 
 #####################################
 def iColorAdd( color ):   # a r g b
@@ -2818,11 +2833,19 @@ def GetMSTSMaterialDetails( distanceLevel, mesh, blMaterial, normalOverride, nor
 
     mstsMaterial.subObject = subObject
 
-    #  this could be improved to look for the uv layer in the node tree
-    #  and in the future handle multiple uvs here
-    if not 'UVMap' in mesh.uv_layers:
+    #  one uv set for every texture in the prim state ( Classic and PBR base/ORM/normal share it )
+    #  'UVMap' when present, else the render UV map ( eg FBX/glTF imports name it differently )
+    activeRenderName = None
+    for eachLayer in mesh.uv_layers:
+        if eachLayer.active_render:
+            activeRenderName = eachLayer.name
+    uvLayerName = ChooseUVLayerName( [ eachLayer.name for eachLayer in mesh.uv_layers ], activeRenderName )
+    if uvLayerName == None:
         raise MyException( "Missing UVMap in: " + objectName)
-    mstsMaterial.uv_layers = [ mesh.uv_layers['UVMap']] #but what about beziers generate map 'Orco'
+    if uvLayerName != 'UVMap' and objectName not in ExportUVLayerNotes:
+        ExportUVLayerNotes.add( objectName )
+        print( "    NOTE: " + objectName + " has no 'UVMap', using UV map '" + uvLayerName + "'" )
+    mstsMaterial.uv_layers = [ mesh.uv_layers[uvLayerName] ]
 
 
     # find image used by material
@@ -3352,6 +3375,8 @@ def ExportShapeFile( collectionName, MSTSFilePath ):
     ExportPbrMaterials = {}
     global ExportSdWarnings
     ExportSdWarnings = []
+    global ExportUVLayerNotes
+    ExportUVLayerNotes = set()
 
     # For now, support a single LOD control
     lodControl = LodControl( ExportShape )

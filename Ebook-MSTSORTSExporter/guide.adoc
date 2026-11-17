@@ -13,7 +13,7 @@ The current add-on ZIP from the GitHub Releases page can be installed directly f
 
 * Choose the down-arrow in the upper right for the "Install from File" option
 
-* Select the Exporter Add-On ZIP file, for example `MSTS_ORTS_Exporter_AddOn_v5.3.1.zip`.
+* Select the Exporter Add-On ZIP file, for example `MSTS_ORTS_Exporter_AddOn_v5.3.2.zip`.
 
 * Enable OpenRails/MSTS Shape Exporter ( Enable the CHECK mark, if not selected) .
 
