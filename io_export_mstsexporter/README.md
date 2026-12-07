@@ -1,5 +1,9 @@
 # README
 
+December 7, 2026
+
+Release 5.4.0 - New export option *Compress S File*, off by default. When ticked, the .s is written compressed in MSTS binary form (`SIMISA@F`, the same form as the original MSTS shapes, FFEDIT compress and ORZIP `binary`), usually 95-97% smaller. ShapeViewer, Shape File Manager, ORZIP and Open Rails read it; it cannot be read in a text editor (export again with the option off, or convert it with ORZIP). The conversion uses a bundled, unmodified copy of ORZIP 1.2.0. The exporter reads the file back after writing it and stops with an error if it does not match. The .sd file is never compressed. With the option off, output is unchanged.
+
 November 17, 2026
 
 Release 5.3.2 - Meshes whose UV map is not named `UVMap` (for example FBX or glTF imports) now export using their render UV map instead of stopping with "Missing UVMap"; a note names the UV map used. Fixed a latent crash in the reflection-map UV operation code. Output for meshes with a `UVMap` is unchanged.

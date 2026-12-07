@@ -13,7 +13,7 @@ The current add-on ZIP from the GitHub Releases page can be installed directly f
 
 * Choose the down-arrow in the upper right for the "Install from File" option
 
-* Select the Exporter Add-On ZIP file, for example `MSTS_ORTS_Exporter_AddOn_v5.3.2.zip`.
+* Select the Exporter Add-On ZIP file, for example `MSTS_ORTS_Exporter_AddOn_v5.4.0.zip`.
 
 * Enable OpenRails/MSTS Shape Exporter ( Enable the CHECK mark, if not selected) .
 
@@ -196,6 +196,7 @@ in the shape file for users wanting better compatibility with external utilities
 * USE DDS - This option, when checked, will export the .s file with textures referenced as DDS files instead of ACE
 * COPY TEXTURES - This option copies texture files beside the exported .s file. If an ACE or DDS file matching the material base name exists, that runtime texture is copied. If no matching ACE/DDS file exists, the source texture used in Blender, such as BMP, TGA, or PNG, is copied instead. The exporter does not convert image formats.
 * WRITE EXPORT INFO - This option writes `<shape>_export_info.json` and `<shape>_export_info.txt` beside the exported .s file. These sidecar files report the Open Rails/MSTS bounding box, volume sphere (JSON only), exported image list, LOD triangle/draw-call summary, running gear (axles, bogies, wheel radius, wheelbase), and coupler marker measurements. See <<Export Info For Rolling Stock>>.
+* COMPRESS S FILE - Off by default. When ticked, the .s file is written compressed in the binary form used by the original MSTS shapes, which makes it much smaller. You cannot read or edit it in a text editor. See <<Compressed S Files>>.
 * Initiate the file export.
 * Results will appear on the status panel at the bottom of the screen.
 
@@ -497,6 +498,19 @@ The export reports "Open Rails only" in the Blender status bar and in the export
 [NOTE]
 The `Lighting` setting still sets the MSTS lighting mode of a PBR material, but *Emissive* does not switch to the unlit `Tex` shader as it does for Classic materials. For a glowing PBR surface, use the Emission color and strength in the Principled BSDF node instead.
 
+
+=== Compressed S Files
+
+Tick *Compress S File* in the export panel to write a smaller .s file. A large model often shrinks to a twentieth of its size or less, which helps when you share or download routes and rolling stock.
+
+* The file is written the way the original MSTS shapes are stored: the shape is converted to MSTS binary tokens and packed, starting with `SIMISA@F`. This is the same form that FFEDIT compress and ORZIP (`binary`) make, so ShapeViewer, Shape File Manager, ORZIP and Open Rails all read it.
+* The exporter uses a copy of ORZIP that is included in the add-on. Nothing else needs to be installed.
+* After writing, the exporter reads the file back and checks that it unpacks to exactly the shape it exported. If it does not, the export stops with an error.
+* Only the .s file is compressed. The `<shape>.sd` file, export info files and `<shape>.s.tsre.json` stay as plain text, because Open Rails reads .sd files with a reader that cannot unpack them.
+* Numbers are stored in binary, as in every compressed MSTS shape, so a compressed file converted back to text is laid out differently from the exporter's own text and may show very small rounding differences.
+
+[NOTE]
+A compressed .s file cannot be read in a text editor. To get a readable file, untick the option and export again, or uncompress it with ORZIP or Shape File Manager (`orzip.exe text model.s`). `orzip.exe check model.s` confirms a compressed file is a valid shape.
 
 <<<
 

@@ -1,6 +1,6 @@
 bl_info = {     "name": "Export OpenRails/MSTS Shape File(.s)",
                 "author": "Wayne Campbell/Pete Willard",
-                "version": (5, 3, 2),
+                "version": (5, 4, 0),
                 "blender": (3, 8, 0),
                 "location": "File > Export > OpenRails/MSTS (.s)",
                 "description": "Export file to OpenRails/MSTS .S format",
@@ -31,6 +31,7 @@ For complete documentation, and CONTACT info see the Instructions included in th
 
 
 REVISION HISTORY
+2026-12-07      Released V5.4.0  - pkw - Compress S File export option: compressed binary S file ( SIMISA@F, as MSTS/FFEDIT ) using bundled ORZIP 1.2.0, checked by reading it back
 2026-11-17      Released V5.3.2  - pkw - Fixed reflection map UV op crash ( op -> eachop ); meshes without a 'UVMap' export their render UV map instead of failing
 2026-11-02      Released V5.3.1  - pkw - PBR output matches GOKU's TSRE excerpt: <material>_Pbr prim states, tex_idxs always 3, PBR shaders after classic, z bias 0, ESD_TSREMaterial lines in <shape>.sd
 2026-11-02      Released V5.3.0  - pkw - PBR materials ( Open Rails only ): PbrTexDiff/BlendAPbrTexDiff, base/ORM/normal textures, .s.tsre.json factors sidecar
@@ -149,6 +150,7 @@ RetainNames = False   # user option, when true, the exporter disables mesh
 UseDDS = False
 CopyTextures = False
 WriteExportInfo = True
+CompressShape = False     # write the .s as compressed binary ( SIMISA@F + JINX0s1b ) via orzip_vendor
 ExportPbrMaterials = {}   # PBR ( Open Rails only ) materials in the current export: { name: ( hasOrm, hasNormal ) }
 ExportSdWarnings = []     # .SD ESD_TSREMaterial notes from the current export
 ExportUVLayerNotes = set()  # objects exported with a UV map not named 'UVMap' ( noted once per export )
@@ -254,6 +256,9 @@ class MSTSExporter(bpy.types.Operator, ExportHelper):
         layout.prop( settings, "UseDDS" )
         layout.prop( settings, "CopyTextures" )
         layout.prop( settings, "WriteExportInfo" )
+        layout.prop( settings, "CompressShape" )
+        if settings.CompressShape:
+            layout.label( text = "Binary like MSTS shapes; not readable as text" )
 
     def execute(self, context):
 
@@ -267,6 +272,8 @@ class MSTSExporter(bpy.types.Operator, ExportHelper):
         CopyTextures = settings.CopyTextures
         global WriteExportInfo
         WriteExportInfo = settings.WriteExportInfo
+        global CompressShape
+        CompressShape = settings.CompressShape
 
         #Append .s
         exportPath = bpy.path.ensure_ext(self.filepath, ".s")
@@ -299,6 +306,8 @@ class MSTSExporter(bpy.types.Operator, ExportHelper):
             print( "FINISHED OK" )
             if len( ExportPbrMaterials ) > 0:
                 self.report( {'WARNING'}, "Finished OK - Open Rails only: shape uses PBR materials" )
+            elif CompressShape:
+                self.report( {'INFO'}, "Finished OK - compressed S file" )
             else:
                 self.report( {'INFO'}, "Finished OK" )
             return {"FINISHED"}
@@ -876,6 +885,8 @@ class msts_scene_props(bpy.types.PropertyGroup):
     CopyTextures : BoolProperty(name='Copy Textures', description = 'Copy referenced ACE/DDS texture files beside the exported S file when available', default = False )
 
     WriteExportInfo : BoolProperty(name='Write Export Info', description = 'Write OpenRails/MSTS bounding box and export summary sidecar files beside the exported S file', default = True )
+
+    CompressShape : BoolProperty(name='Compress S File', description = 'Write the S file compressed in MSTS binary form (SIMISA@F, like the original MSTS shapes, FFEDIT compress or ORZIP binary). Much smaller, but not readable in a text editor (export again with this off, or convert it with ORZIP). The .sd file is never compressed', default = False )
 
 '''
 This code converts from Blender data structures to MSTS data structures
@@ -3516,6 +3527,7 @@ It not needed to populate the sub_object_header data.
 '''
 
 import codecs
+import io
 import bpy
 
 import math
@@ -3531,8 +3543,13 @@ class STFWriter:
 #
 
 
-        def __init__( self, filename):
-                self.f = codecs.open(filename, 'w', encoding='utf-16')
+        def __init__( self, filename, compress = False ):
+                self.filename = filename
+                self.compress = compress
+                if compress:
+                        self.f = io.StringIO( newline = '' )    # compressed on Close
+                else:
+                        self.f = codecs.open(filename, 'w', encoding='utf-16')
 
         def WriteLine( self, string ):
                 self.f.write( string )
@@ -3542,7 +3559,70 @@ class STFWriter:
                 self.f.write( string )
 
         def Close(self ):
+                if not self.compress:
+                        self.f.close()
+                        return
+                text = self.f.getvalue()
                 self.f.close()
+                payload, data = CompressShapeText( text )
+                with open( self.filename, 'wb' ) as outFile:
+                        outFile.write( data )
+                # read back the file as written and check it decodes to the same shape
+                with open( self.filename, 'rb' ) as inFile:
+                        written = inFile.read()
+                CheckCompressedShape( written, payload )
+                print( "Compressed S file ( binary, SIMISA@F ):", len( text ) * 2, "bytes of text written as", len( written ), "bytes" )
+
+
+#####################################
+# Compressed S file ( Compress S File option ). The exported text is converted to MSTS binary
+# tokens ( JINX0s1b ) and written as a zlib compressed SIMISA@F file, the form of the original
+# MSTS shapes and of FFEDIT compress / ORZIP binary. ShapeViewer, Shape File Manager and ORZIP
+# expect this form; compressed *text* ( UTF-16 SIMISA@F ) loads in Open Rails but not in them.
+# The conversion uses an unmodified copy of ORZIP in orzip_vendor/ ( see VENDORED.md ), loaded
+# only when the option is used. The .sd file is never compressed ( Open Rails STFReader cannot read it ).
+OrzipVendorVersion = '1.2.0'
+
+def LoadOrzip():
+        # returns ( orzip, orzip_defs ) from orzip_vendor/; orzip imports orzip_defs and
+        # orzip_grammar by plain module name, so all three are imported from that folder
+        import importlib
+        import sys
+        vendorDir = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), 'orzip_vendor' )
+        names = ( 'orzip_defs', 'orzip_grammar', 'orzip' )
+        sys.path.insert( 0, vendorDir )
+        try:
+                modules = [ importlib.import_module( name ) for name in names ]
+        except ImportError as error:
+                raise MyException( "Compress S File: cannot load the ORZIP files in " + vendorDir + ": " + str( error ) )
+        finally:
+                sys.path.remove( vendorDir )
+        for module in modules:
+                moduleDir = os.path.dirname( os.path.abspath( getattr( module, '__file__', '' ) or '' ) )
+                if os.path.normcase( moduleDir ) != os.path.normcase( vendorDir ):
+                        raise MyException( "Compress S File: another '" + module.__name__ + "' module is loaded in Blender ( " + str( getattr( module, '__file__', None ) ) + " )" )
+        return modules[2], modules[0]
+
+def CompressShapeText( text ):
+        # returns ( binary payload, compressed file bytes )
+        orzip, orzipDefs = LoadOrzip()
+        try:
+                payload = orzip.text_to_payload( text, orzipDefs )
+                return payload, orzip.compress_container( payload )
+        except orzip.ORZIPError as error:
+                raise MyException( "Compress S File: cannot convert the shape to binary: " + str( error ) )
+
+def CheckCompressedShape( data, payload ):
+        # the file must hold exactly the payload, and the payload must decode to text that
+        # encodes back to the same bytes ( ORZIP roundtrip check )
+        orzip, orzipDefs = LoadOrzip()
+        try:
+                written = orzip.extract_binary_payload( data, strict_trailing = True )
+                same = written == payload and orzip.text_to_payload( orzip.payload_to_text( written, orzipDefs ), orzipDefs ) == payload
+        except orzip.ORZIPError as error:
+                raise MyException( "Compressed S file check failed: " + str( error ) )
+        if not same:
+                raise MyException( "Compressed S file check failed: the written file does not decode to the exported shape" )
 
 
 
@@ -4174,7 +4254,7 @@ class Shape:
 
 
         def Write( self, filepath ):
-                stf = STFWriter( filepath )
+                stf = STFWriter( filepath, CompressShape )
                 stf.WriteLine( 'SIMISA@@@@@@@@@@JINX0s1t______\r\n' )
                 stf.WriteLine( 'shape (' )
                 stf.WriteLine( '    shape_header ( 00000000 00000000 )' )

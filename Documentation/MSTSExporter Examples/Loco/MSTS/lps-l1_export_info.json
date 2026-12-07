@@ -1,0 +1,283 @@
+{
+  "schema": "msts_orts_export_info",
+  "schema_version": 2,
+  "shape_file": "lps-l1.s",
+  "units": "meters",
+  "coordinate_system": "OpenRails/MSTS",
+  "axis_mapping": {
+    "x": "width/right",
+    "y": "height/up",
+    "z": "length/forward",
+    "source_blender_to_openrails": "(x, z, y)"
+  },
+  "bounds": {
+    "min_x": -1.5576399564743042,
+    "max_x": 1.557629942893982,
+    "min_y": 0.02966943383216858,
+    "max_y": 4.6645708084106445,
+    "min_z": -5.744319915771484,
+    "max_z": 5.744309902191162,
+    "width": 3.115269899368286,
+    "height": 4.634901374578476,
+    "length": 11.488629817962646
+  },
+  "volume_sphere": {
+    "center_x": 0.0,
+    "center_y": 0.0,
+    "center_z": 0.0,
+    "radius": 8.3180315593827,
+    "radius_includes_safety_margin": true
+  },
+  "images": [
+    "l1.dds",
+    "diamondplate.dds",
+    "chainlink.dds"
+  ],
+  "lods": [
+    {
+      "selection": 700,
+      "triangles": 7774,
+      "draw_calls": 17
+    },
+    {
+      "selection": 2000,
+      "triangles": 48,
+      "draw_calls": 1
+    }
+  ],
+  "running_gear": {
+    "axles": 4,
+    "bogies": 2,
+    "axles_per_group": {
+      "BOGIE1": 2,
+      "BOGIE2": 2
+    },
+    "body_axles": 0,
+    "wheel_radius_m": 0.5121694207191467,
+    "wheel_radius_source": "axle_centre_height",
+    "rigid_wheelbase_m": 2.184000015258789,
+    "bogie_centre_m": 5.287199974060059,
+    "features": {
+      "pantograph": 5
+    }
+  },
+  "couplers": null,
+  "markers": {},
+  "parts": [
+    {
+      "name": "BOGIE1",
+      "blender_name": "BOGIE1",
+      "kind": "bogie",
+      "parent": null,
+      "bogie": null,
+      "origin": [
+        0.0,
+        0.5314000248908997,
+        2.6435999870300293
+      ],
+      "bounds": {
+        "min_x": -1.2130295038223267,
+        "max_x": 1.2130290269851685,
+        "min_y": 0.23515459895133972,
+        "max_y": 0.8680920600891113,
+        "min_z": 1.1319500207901,
+        "max_z": 4.236049652099609
+      },
+      "copies": 1
+    },
+    {
+      "name": "BOGIE2",
+      "blender_name": "BOGIE2",
+      "kind": "bogie",
+      "parent": null,
+      "bogie": null,
+      "origin": [
+        0.0,
+        0.5314000248908997,
+        -2.6435999870300293
+      ],
+      "bounds": {
+        "min_x": -1.2130295038223267,
+        "max_x": 1.2130290269851685,
+        "min_y": 0.23515459895133972,
+        "max_y": 0.8680920600891113,
+        "min_z": -4.155250072479248,
+        "max_z": -1.0511500835418701
+      },
+      "copies": 1
+    },
+    {
+      "name": "PANTOGRAPHBOTTOM1A",
+      "blender_name": "PANTOGRAPHBOTTOM1A",
+      "kind": "pantograph",
+      "parent": null,
+      "bogie": null,
+      "origin": [
+        -5.155879809058033e-15,
+        4.324570178985596,
+        2.3793699741363525
+      ],
+      "bounds": null,
+      "copies": 1
+    },
+    {
+      "name": "PANTOGRAPHBOTTOM1B",
+      "blender_name": "PANTOGRAPHBOTTOM1B",
+      "kind": "pantograph",
+      "parent": null,
+      "bogie": null,
+      "origin": [
+        3.26125006516677e-15,
+        4.324570178985596,
+        1.4881700277328491
+      ],
+      "bounds": null,
+      "copies": 1
+    },
+    {
+      "name": "PANTOGRAPHMIDDLE1A",
+      "blender_name": "PANTOGRAPHMIDDLE1A",
+      "kind": "pantograph",
+      "parent": "PANTOGRAPHBOTTOM1A",
+      "bogie": null,
+      "origin": [
+        -0.014672787860035896,
+        4.350618839263916,
+        0.1907484531402588
+      ],
+      "bounds": null,
+      "copies": 1
+    },
+    {
+      "name": "PANTOGRAPHMIDDLE1B",
+      "blender_name": "PANTOGRAPHMIDDLE1B",
+      "kind": "pantograph",
+      "parent": "PANTOGRAPHBOTTOM1B",
+      "bogie": null,
+      "origin": [
+        0.013948412612080574,
+        4.368911266326904,
+        3.69952392578125
+      ],
+      "bounds": null,
+      "copies": 1
+    },
+    {
+      "name": "PANTOGRAPHTOP1A",
+      "blender_name": "PANTOGRAPHTOP1A",
+      "kind": "pantograph",
+      "parent": "PANTOGRAPHMIDDLE1A",
+      "bogie": null,
+      "origin": [
+        -0.0016997363418340683,
+        4.657271385192871,
+        1.933793306350708
+      ],
+      "bounds": null,
+      "copies": 1
+    },
+    {
+      "name": "WHEELS11",
+      "blender_name": "WHEELS11",
+      "kind": "wheelset",
+      "parent": "BOGIE1",
+      "bogie": "BOGIE1",
+      "origin": [
+        -3.1946201488608494e-05,
+        0.5121694207191467,
+        3.7358198165893555
+      ],
+      "bounds": {
+        "min_x": -0.9000329375267029,
+        "max_x": 0.8999690413475037,
+        "min_y": 0.02966943383216858,
+        "max_y": 0.9946694374084473,
+        "min_z": 3.25331974029541,
+        "max_z": 4.218319892883301
+      },
+      "copies": 1,
+      "radius_from_origin_m": 0.5121694207191467,
+      "radius_from_bounds_m": 0.48250000178813934,
+      "radius_m": 0.5121694207191467,
+      "radius_source": "axle_centre_height"
+    },
+    {
+      "name": "WHEELS12",
+      "blender_name": "WHEELS12",
+      "kind": "wheelset",
+      "parent": "BOGIE1",
+      "bogie": "BOGIE1",
+      "origin": [
+        -3.1946201488608494e-05,
+        0.5121694207191467,
+        1.5518200397491455
+      ],
+      "bounds": {
+        "min_x": -0.9000329375267029,
+        "max_x": 0.8999690413475037,
+        "min_y": 0.02966943383216858,
+        "max_y": 0.9946694374084473,
+        "min_z": 1.0693200826644897,
+        "max_z": 2.034320116043091
+      },
+      "copies": 1,
+      "radius_from_origin_m": 0.5121694207191467,
+      "radius_from_bounds_m": 0.48250000178813934,
+      "radius_m": 0.5121694207191467,
+      "radius_source": "axle_centre_height"
+    },
+    {
+      "name": "WHEELS21",
+      "blender_name": "WHEELS21",
+      "kind": "wheelset",
+      "parent": "BOGIE2",
+      "bogie": "BOGIE2",
+      "origin": [
+        0.0,
+        0.5121999979019165,
+        -1.5513999462127686
+      ],
+      "bounds": {
+        "min_x": -0.9000009894371033,
+        "max_x": 0.9000009894371033,
+        "min_y": 0.029700011014938354,
+        "max_y": 0.9946999549865723,
+        "min_z": -2.033900022506714,
+        "max_z": -1.0688999891281128
+      },
+      "copies": 1,
+      "radius_from_origin_m": 0.5121999979019165,
+      "radius_from_bounds_m": 0.48249997198581696,
+      "radius_m": 0.5121999979019165,
+      "radius_source": "axle_centre_height"
+    },
+    {
+      "name": "WHEELS22",
+      "blender_name": "WHEELS22",
+      "kind": "wheelset",
+      "parent": "BOGIE2",
+      "bogie": "BOGIE2",
+      "origin": [
+        0.0,
+        0.5121999979019165,
+        -3.7353999614715576
+      ],
+      "bounds": {
+        "min_x": -0.9000009894371033,
+        "max_x": 0.9000009894371033,
+        "min_y": 0.029700011014938354,
+        "max_y": 0.9946999549865723,
+        "min_z": -4.217899799346924,
+        "max_z": -3.2528998851776123
+      },
+      "copies": 1,
+      "radius_from_origin_m": 0.5121999979019165,
+      "radius_from_bounds_m": 0.48249997198581696,
+      "radius_m": 0.5121999979019165,
+      "radius_source": "axle_centre_height"
+    }
+  ],
+  "warnings": [
+    "No COUPLER_F / COUPLER_R empties; coupler face length must come from mesh bounds"
+  ]
+}

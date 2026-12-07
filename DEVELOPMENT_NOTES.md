@@ -143,3 +143,16 @@ Implemented in V5.3.0, following the TSRE/Shape Viewer PBR S-material proposal (
 - `GetMSTSMaterialDetails` reads `blMaterial.original`: evaluated-mesh materials are depsgraph copies whose MSTS settings stay stale after script edits until the material is tagged. Affects Classic settings too (only where they were stale).
 - Tests: `tests/test_pbr_materials.py` (bpy-free helpers, AST-loaded) and `tests/blender_pbr_smoke.py` (headless export, sidecar merge/removal, Rebuild nodes): `blender --factory-startup -b --python tests/blender_pbr_smoke.py` with `PBR_OUT` for the output folder. Verified with Blender 4.5, 5.1 and 5.2.
 - Not done (later TSRE steps): MSTS test of the new shader names, clearcoat/reflective glass, generated tangents (viewer side).
+
+## Compressed S files
+
+Implemented in V5.4.0. Option `CompressShape` ("Compress S File"), default off; with it off every output is byte-identical to V5.3.2 (verified on L1 and UnionStop, ACE and DDS, Blender 4.5 and 5.3).
+
+- Output is compressed *binary*: ASCII `SIMISA@F` + u32 payload length + `@@@@` + zlib of the `JINX0s1b` token payload, byte-identical to `orzip binary` of the plain export. This is the form MSTS shapes, FFEDIT compress, ShapeViewer, SFM3 and ORZIP `text`/`uncompress` expect.
+- Rejected first attempt: compressed *text* (UTF-16 BOM + wide `SIMISA@F` header + zlib of the UTF-16 text, as FFEDIT /c). Open Rails `SBR.Open` reads it, but ShapeViewer 0.6.2 parsed it as plain text (0 LODs) and SFM3/ORZIP refused to uncompress it. Do not go back to it.
+- Open Rails `SBR.Open` (Orts.Parsers.Msts/SBR.cs) accepts `SIMISA@F` and `SIMISA@@` only; `SIMISA@B` (FFEDIT Huffman) throws "Unrecognized header".
+- Conversion uses an unmodified copy of ORZIP 1.2.0 in `io_export_mstsexporter/orzip_vendor/` (orzip.py, orzip_defs.py, orzip_grammar.py, THIRD_PARTY_NOTICES.md for the BSD msts-tools terrain grammar; see VENDORED.md). `LoadOrzip` imports them only when the option is used: orzip.py imports `orzip_defs`/`orzip_grammar` by plain name, so the folder is put on `sys.path` for the import and removed again, and the loaded modules' paths are checked.
+- `STFWriter(filename, compress)` buffers the text; `Close` calls `CompressShapeText` (text_to_payload + compress_container), writes, reads back and `CheckCompressedShape` (payload match plus ORZIP binary -> text -> binary roundtrip). Any ORZIPError becomes `MyException` (export cancelled). About 2.4 s extra for the 4.9 MB L1 text.
+- `.sd` files are read by STFReader, which cannot decompress: only `Shape.Write` passes `CompressShape`.
+- Not tested in MSTS itself (the format is MSTS's own; ORZIP binary output is FFEDIT-compatible per ORZIP tests).
+- Updating ORZIP: copy the files again, bump `OrzipVendorVersion` and VENDORED.md. `tests/test_compress_shape.py` fails when the copies differ from `C:\dev\git\orzip`.

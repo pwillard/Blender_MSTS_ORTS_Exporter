@@ -1,0 +1,40 @@
+Full Bounding Box Info
+
+Coordinate System: OpenRails/MSTS
+Units: meters
+
+Width 3.11527m
+Height 4.634901m
+Length 11.48863m
+
+Min X: -1.55764
+Max X: 1.55763
+Min Y: 0.029669
+Max Y: 4.664571
+Min Z: -5.74432
+Max Z: 5.74431
+
+LODs:
+LOD 700: Triangles 7774, Draw Calls 17
+LOD 2000: Triangles 48, Draw Calls 1
+
+Images:
+l1.dds
+diamondplate.dds
+chainlink.dds
+
+Running Gear:
+Axles: 4
+Bogies: 2
+  BOGIE1: 2 axles
+  BOGIE2: 2 axles
+Wheel Radius: 0.512169m ( from axle_centre_height )
+Rigid Wheelbase: 2.184m
+Bogie Centres: 5.2872m
+Features: pantograph x5
+
+Couplers:
+No COUPLER_F / COUPLER_R markers
+
+Warnings:
+- No COUPLER_F / COUPLER_R empties; coupler face length must come from mesh bounds
